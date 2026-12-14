@@ -2,6 +2,11 @@
 
 Audit AI-generated git diffs and pull requests for security risks, leaked secrets, destructive migrations, and dangerous logic changes before commit or merge.
 
+[![npm version](https://img.shields.io/npm/v/diffguard)](https://www.npmjs.com/package/diffguard)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
+[![CI](https://github.com/chanminko1234/diffguard/actions/workflows/diffguard.yml/badge.svg)](https://github.com/chanminko1234/diffguard/actions/workflows/diffguard.yml)
+
 ## How It Works
 
 `diffguard` runs a two-stage audit pipeline on your git diff:
@@ -39,6 +44,30 @@ npm run dev -- --staged --strict
 # Run the compiled CLI directly
 node dist/cli.js --base origin/main --format terminal
 ```
+
+## Demo
+
+```text
+$ npx diffguard --staged
+diffguard (staged diff)
+2 files scanned | 14 added lines | 1 ignored
+
+[HIGH] Hardcoded Stripe live key detected (secret, deterministic)
+  Location:   src/orders.ts:11
+  Reason:     Live Stripe secret or restricted keys allow unauthorized charges, refunds, or customer data access.
+  Suggestion: Roll the Stripe key immediately and read it from a secure environment variable.
+
+[MEDIUM] Missing idempotency key on payment charge (dangerous-logic, llm)
+  Location:   src/orders.ts:12
+  Reason:     Retrying chargeWithoutIdempotency can double-charge the customer on transient network errors.
+  Suggestion: Pass a deterministic idempotency key derived from orderId to the payment provider.
+
+Summary: FAIL — 1 high, 1 medium, 0 low
+AI Review: completed (openai/gpt-4o-mini)
+# exits with code 1
+```
+
+*(If `DIFFGUARD_API_KEY` is omitted, the footer prints `Note: AI semantic review skipped: DIFFGUARD_API_KEY is not set.` and deterministic checks still enforce exit codes.)*
 
 ### CLI Options
 
@@ -102,31 +131,7 @@ Copy [.diffguard.example.json](.diffguard.example.json) to `.diffguard.json` (or
 
 A ready-to-use pull request workflow is included at [.github/workflows/diffguard.yml](.github/workflows/diffguard.yml). It checks out full git history (`fetch-depth: 0`), runs `typecheck`, `test`, and `build`, and audits `origin/<base_ref>...HEAD`. Add `DIFFGUARD_API_KEY` (and optionally `DIFFGUARD_PROVIDER` / `DIFFGUARD_MODEL`) in repository secrets or variables to enable the optional AI review stage in CI.
 
-## Demo Output
-
-### Terminal Output (`--format terminal`)
-
-```text
-diffguard (base origin/main...HEAD)
-2 files scanned | 14 added lines | 1 ignored
-
-[HIGH] Hardcoded Stripe live key detected (secret, deterministic)
-  Location:   src/orders.ts:11
-  Reason:     Live Stripe secret or restricted keys allow unauthorized charges, refunds, or customer data access.
-  Suggestion: Roll the Stripe key immediately and read it from a secure environment variable.
-
-[MEDIUM] Missing idempotency key on payment charge (dangerous-logic, llm)
-  Location:   src/orders.ts:12
-  Reason:     Retrying chargeWithoutIdempotency can double-charge the customer on transient network errors.
-  Suggestion: Pass a deterministic idempotency key derived from orderId to the payment provider.
-
-Summary: FAIL — 1 high, 1 medium, 0 low
-AI Review: completed (openai/gpt-4o-mini)
-```
-
-*(Process exits with code `1` because a `high` finding was detected. If `DIFFGUARD_API_KEY` is omitted, the footer prints `Note: AI semantic review skipped: DIFFGUARD_API_KEY is not set.` and deterministic checks still enforce exit codes.)*
-
-### JSON Output (`--format json`)
+## JSON Output (`--format json`)
 
 ```json
 {
