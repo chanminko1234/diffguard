@@ -2,7 +2,7 @@
 
 Audit AI-generated git diffs and pull requests for security risks, leaked secrets, destructive migrations, and dangerous logic changes before commit or merge.
 
-[![npm version](https://img.shields.io/npm/v/diffguard)](https://www.npmjs.com/package/diffguard)
+[![npm version](https://img.shields.io/npm/v/%40chanminko%2Fdiffguard)](https://www.npmjs.com/package/@chanminko/diffguard)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
 [![CI](https://github.com/chanminko1234/diffguard/actions/workflows/diffguard.yml/badge.svg)](https://github.com/chanminko1234/diffguard/actions/workflows/diffguard.yml)
@@ -19,7 +19,18 @@ Audit AI-generated git diffs and pull requests for security risks, leaked secret
 
 ## Quickstart
 
-### Install & Build
+### Install & Run
+
+```bash
+# Run directly with npx (no global install needed)
+npx @chanminko/diffguard --staged
+
+# Or install globally / as a devDependency — exposes the `diffguard` binary
+npm install -D @chanminko/diffguard
+npx diffguard --staged
+```
+
+### Local Development Build
 
 ```bash
 npm install
@@ -48,7 +59,7 @@ node dist/cli.js --base origin/main --format terminal
 ## Demo
 
 ```text
-$ npx diffguard --staged
+$ npx @chanminko/diffguard --staged
 diffguard (staged diff)
 2 files scanned | 14 added lines | 1 ignored
 

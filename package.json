@@ -1,5 +1,5 @@
 {
-  "name": "diffguard",
+  "name": "@chanminko/diffguard",
   "version": "0.1.0",
   "description": "Pre-commit and PR security & logic guard CLI for AI-generated git diffs",
   "license": "MIT",
@@ -24,7 +24,10 @@
   },
   "type": "module",
   "bin": {
-    "diffguard": "./dist/cli.js"
+    "diffguard": "dist/cli.js"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "files": [
     "dist",

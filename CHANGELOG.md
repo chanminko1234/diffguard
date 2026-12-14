@@ -39,11 +39,11 @@ Runs fast static checks before making any external LLM API calls:
 
 ```bash
 # Audit staged changes before committing
-npx diffguard --staged
+npx @chanminko/diffguard --staged
 
 # Audit changes against main in strict mode
-npx diffguard --base main --strict
+npx @chanminko/diffguard --base main --strict
 
 # Output structured JSON for CI or scripts
-npx diffguard --staged --format json
+npx @chanminko/diffguard --staged --format json
 ```
