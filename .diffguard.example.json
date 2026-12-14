@@ -1,0 +1,26 @@
+{
+  "strict": false,
+  "format": "terminal",
+  "ignore": [
+    "**/package-lock.json",
+    "**/pnpm-lock.yaml",
+    "**/yarn.lock",
+    "dist/**",
+    "coverage/**",
+    "**/*.min.js",
+    "**/*.snap"
+  ],
+  "maxFileSizeBytes": 200000,
+  "customRules": [
+    "All external HTTP handlers must validate authentication and input schemas before accessing the database."
+  ],
+  "rules": {
+    "secrets": true,
+    "security": true,
+    "dangerousLogic": true,
+    "hardcodedSecrets": true,
+    "destructiveMigrationsSql": true,
+    "unsafeExecutionAuth": true,
+    "ignoreTestFixtures": false
+  }
+}

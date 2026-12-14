@@ -1,0 +1,176 @@
+# diffguard
+
+Audit AI-generated git diffs and pull requests for security risks, leaked secrets, destructive migrations, and dangerous logic changes before commit or merge.
+
+## How It Works
+
+`diffguard` runs a two-stage audit pipeline on your git diff:
+
+1. **Deterministic Rule Engine (always runs first)** — Fast, offline checks on parsed diff hunks before any LLM call:
+   - `hardcoded-secrets`: API keys (AWS, GitHub, Stripe, OpenAI/Anthropic, Slack, Google), PEM private keys, Bearer tokens, database URLs with embedded credentials, and high-entropy secret assignments.
+   - `destructive-migrations-sql`: `DROP TABLE`/`SCHEMA`/`DATABASE`, `DROP COLUMN`, `TRUNCATE`, ORM schema drops (`dropTable`, `dropColumn`), and bulk `DELETE`/`UPDATE` statements missing a `WHERE` clause.
+   - `unsafe-execution-auth`: `eval()`, `new Function()`, `child_process` `exec`/`execSync` with string interpolation or concatenation, disabled TLS verification (`rejectUnauthorized: false` / `NODE_TLS_REJECT_UNAUTHORIZED=0`), and auth/webhook signature bypasses.
+2. **Optional AI Semantic Review** — When `DIFFGUARD_API_KEY` is configured, sends only added/modified diff hunks plus auto-detected project context (`CLAUDE.md`, `AGENTS.md`, and `.diffguard.json` `customRules`) to your chosen LLM provider, validates structured JSON output with `zod`, and deduplicates overlapping findings against deterministic rules. If no API key is set, this stage is skipped gracefully with a clear notice.
+
+## Quickstart
+
+### Install & Build
+
+```bash
+npm install
+npm run build
+```
+
+### Audit Local Changes
+
+```bash
+# Audit staged changes (default when no diff flag is passed)
+npm run dev -- --staged
+
+# Audit current branch against origin/main
+npm run dev -- --base origin/main
+
+# Output structured JSON for CI or scripting
+npm run dev -- --base origin/main --format json
+
+# Strict mode: fail (exit code 1) on medium OR high findings
+npm run dev -- --staged --strict
+
+# Run the compiled CLI directly
+node dist/cli.js --base origin/main --format terminal
+```
+
+### CLI Options
+
+| Flag | Description | Default |
+| --- | --- | --- |
+| `--staged` | Audit staged changes (`git diff --staged`) | Enabled when `--base` is omitted |
+| `--base <ref>` | Audit branch changes (`git diff <ref>...HEAD`) | — |
+| `--config <path>` | Path to `.diffguard.json` or `.diffguard.yml` | Auto-discovers in repo root |
+| `--format <terminal\|json>` | Output format | `terminal` |
+| `--strict` | Exit `1` on medium or high findings (default: high only) | `false` |
+
+### Exit Codes
+
+- `0`: Audit passed (no high findings, or no medium/high findings in `--strict` mode).
+- `1`: Policy violation found.
+- `2`: Invalid CLI flags, configuration error, or git execution error.
+
+## Configuration
+
+Copy [.diffguard.example.json](.diffguard.example.json) to `.diffguard.json` (or use `.diffguard.yml`):
+
+```json
+{
+  "strict": false,
+  "format": "terminal",
+  "ignore": [
+    "**/package-lock.json",
+    "**/pnpm-lock.yaml",
+    "**/yarn.lock",
+    "dist/**",
+    "coverage/**",
+    "**/*.min.js",
+    "**/*.snap"
+  ],
+  "maxFileSizeBytes": 200000,
+  "customRules": [
+    "All external HTTP handlers must validate authentication and input schemas before accessing the database."
+  ],
+  "rules": {
+    "secrets": true,
+    "security": true,
+    "dangerousLogic": true,
+    "hardcodedSecrets": true,
+    "destructiveMigrationsSql": true,
+    "unsafeExecutionAuth": true,
+    "ignoreTestFixtures": false
+  }
+}
+```
+
+### Environment Variables (Optional AI Review)
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `DIFFGUARD_API_KEY` | API key for the LLM provider. If unset, AI semantic review is skipped gracefully. | — |
+| `DIFFGUARD_PROVIDER` | Provider adapter: `openai` (or `openai-compatible`), `anthropic`, or `gemini`. | `openai` |
+| `DIFFGUARD_MODEL` | Model name to use for review. | `gpt-4o-mini` / `claude-3-5-sonnet-latest` / `gemini-2.5-flash` |
+| `DIFFGUARD_BASE_URL` | Optional custom API base URL (e.g., OpenAI-compatible proxy or local endpoint). | Provider default |
+
+## GitHub Actions CI
+
+A ready-to-use pull request workflow is included at [.github/workflows/diffguard.yml](.github/workflows/diffguard.yml). It checks out full git history (`fetch-depth: 0`), runs `typecheck`, `test`, and `build`, and audits `origin/<base_ref>...HEAD`. Add `DIFFGUARD_API_KEY` (and optionally `DIFFGUARD_PROVIDER` / `DIFFGUARD_MODEL`) in repository secrets or variables to enable the optional AI review stage in CI.
+
+## Demo Output
+
+### Terminal Output (`--format terminal`)
+
+```text
+diffguard (base origin/main...HEAD)
+2 files scanned | 14 added lines | 1 ignored
+
+[HIGH] Hardcoded Stripe live key detected (secret, deterministic)
+  Location:   src/orders.ts:11
+  Reason:     Live Stripe secret or restricted keys allow unauthorized charges, refunds, or customer data access.
+  Suggestion: Roll the Stripe key immediately and read it from a secure environment variable.
+
+[MEDIUM] Missing idempotency key on payment charge (dangerous-logic, llm)
+  Location:   src/orders.ts:12
+  Reason:     Retrying chargeWithoutIdempotency can double-charge the customer on transient network errors.
+  Suggestion: Pass a deterministic idempotency key derived from orderId to the payment provider.
+
+Summary: FAIL — 1 high, 1 medium, 0 low
+AI Review: completed (openai/gpt-4o-mini)
+```
+
+*(Process exits with code `1` because a `high` finding was detected. If `DIFFGUARD_API_KEY` is omitted, the footer prints `Note: AI semantic review skipped: DIFFGUARD_API_KEY is not set.` and deterministic checks still enforce exit codes.)*
+
+### JSON Output (`--format json`)
+
+```json
+{
+  "mode": "base",
+  "baseRef": "origin/main",
+  "configPath": "/repo/.diffguard.json",
+  "filesScanned": 2,
+  "filesIgnored": 1,
+  "addedLinesScanned": 14,
+  "findings": [
+    {
+      "severity": "high",
+      "category": "secret",
+      "file": "src/orders.ts",
+      "line": 11,
+      "title": "Hardcoded Stripe live key detected",
+      "reason": "Live Stripe secret or restricted keys allow unauthorized charges, refunds, or customer data access.",
+      "suggestion": "Roll the Stripe key immediately and read it from a secure environment variable.",
+      "source": "deterministic"
+    },
+    {
+      "severity": "medium",
+      "category": "dangerous-logic",
+      "file": "src/orders.ts",
+      "line": 12,
+      "title": "Missing idempotency key on payment charge",
+      "reason": "Retrying chargeWithoutIdempotency can double-charge the customer on transient network errors.",
+      "suggestion": "Pass a deterministic idempotency key derived from orderId to the payment provider.",
+      "source": "llm"
+    }
+  ],
+  "counts": {
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "total": 2
+  },
+  "strict": false,
+  "passed": false,
+  "exitCode": 1,
+  "llmReview": {
+    "status": "completed",
+    "provider": "openai",
+    "model": "gpt-4o-mini"
+  }
+}
+```

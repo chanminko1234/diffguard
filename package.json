@@ -1,0 +1,59 @@
+{
+  "name": "diffguard",
+  "version": "0.1.0",
+  "description": "Pre-commit and PR security & logic guard CLI for AI-generated git diffs",
+  "license": "MIT",
+  "author": "Chan Min Ko",
+  "keywords": [
+    "git-diff",
+    "code-review",
+    "ai-guardrails",
+    "security",
+    "secrets",
+    "cli",
+    "claude-code",
+    "cursor"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chanminko1234/diffguard.git"
+  },
+  "homepage": "https://github.com/chanminko1234/diffguard#readme",
+  "bugs": {
+    "url": "https://github.com/chanminko1234/diffguard/issues"
+  },
+  "type": "module",
+  "bin": {
+    "diffguard": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    ".diffguard.example.json"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx src/cli.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "commander": "^13.1.0",
+    "picocolors": "^1.1.1",
+    "yaml": "^2.7.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsup": "^8.4.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  }
+}
