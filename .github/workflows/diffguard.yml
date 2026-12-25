@@ -1,22 +1,25 @@
-name: diffguard PR Audit
+name: diffguard CI & PR Audit
 
 on:
+  push:
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   audit:
-    name: Audit PR Diff
+    name: Build, Test & Audit Diff
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          # Full history is required so `git diff origin/<base_ref>...HEAD` can compute the merge base.
+          # Full history is required so `git diff <base>...HEAD` can compute the merge base.
           fetch-depth: 0
 
       - name: Set up Node.js
@@ -39,12 +42,22 @@ jobs:
 
       - name: Run diffguard audit
         env:
-          # Pass base_ref via env to avoid shell injection from branch names.
+          EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-          # Optional LLM semantic review credentials; omitted secrets gracefully fall back to deterministic rules.
+          # Optional LLM semantic review credentials; omitted on fork PRs and falls back cleanly to --no-llm.
           DIFFGUARD_PROVIDER: ${{ secrets.DIFFGUARD_PROVIDER || vars.DIFFGUARD_PROVIDER }}
           DIFFGUARD_MODEL: ${{ secrets.DIFFGUARD_MODEL || vars.DIFFGUARD_MODEL }}
           DIFFGUARD_API_KEY: ${{ secrets.DIFFGUARD_API_KEY }}
           DIFFGUARD_BASE_URL: ${{ secrets.DIFFGUARD_BASE_URL || vars.DIFFGUARD_BASE_URL }}
         run: |
-          node dist/cli.js --base "origin/${BASE_REF}" --format terminal
+          if [ "${EVENT_NAME}" = "pull_request" ] && [ -n "${BASE_REF}" ]; then
+            TARGET_BASE="origin/${BASE_REF}"
+          else
+            TARGET_BASE="HEAD~1"
+          fi
+
+          if [ -z "${DIFFGUARD_API_KEY}" ]; then
+            node dist/cli.js --base "${TARGET_BASE}" --no-llm --format github
+          else
+            node dist/cli.js --base "${TARGET_BASE}" --format github
+          fi
