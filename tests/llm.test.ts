@@ -327,6 +327,44 @@ describe("provider adapters with mocked fetch", () => {
       }),
     ).rejects.toThrow(LlmReviewError);
   });
+
+  it("passes AbortSignal timeout and combines caller AbortSignal in fetch calls", async () => {
+    const controller = new AbortController();
+    const mockFetch = vi.fn<FetchLike>().mockImplementation((_url, init) => {
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        expect(signal).toBeInstanceOf(AbortSignal);
+        if (signal?.aborted) {
+          const err = new Error("Aborted");
+          err.name = "AbortError";
+          reject(err);
+          return;
+        }
+        signal?.addEventListener("abort", () => {
+          const err = new Error("Aborted");
+          err.name = "AbortError";
+          reject(err);
+        });
+      });
+    });
+
+    const reviewer = new OpenAiCompatibleReviewer(
+      { provider: "openai", model: "gpt-4o-mini", apiKey: "sk-test" },
+      mockFetch,
+    );
+
+    const reviewPromise = reviewer.review({
+      files: sampleParsedFiles,
+      repoRoot: "/repo",
+      config: getDefaultConfig(),
+      signal: controller.signal,
+      timeoutMs: 5_000,
+    });
+
+    controller.abort();
+
+    await expect(reviewPromise).rejects.toThrow(/aborted/i);
+  });
 });
 
 describe("deduplicateFindings", () => {
@@ -456,5 +494,35 @@ describe("CLI integration with LLM review stage", () => {
     expect(report.findings).toHaveLength(2);
     expect(report.findings[0]?.source).toBe("deterministic");
     expect(report.findings[1]?.source).toBe("llm");
+  });
+
+  it("skips LLM review when --no-llm is passed even if DIFFGUARD_API_KEY is set", async () => {
+    const dir = await createTempDir();
+    const mockReviewer: LlmReviewer = {
+      provider: "openai",
+      model: "gpt-4o-mini",
+      review: vi.fn().mockResolvedValue([]),
+    };
+    const out: string[] = [];
+
+    const code = await runCli(
+      ["node", "diffguard", "--no-llm", "--format", "json"],
+      {
+        cwd: dir,
+        env: { DIFFGUARD_API_KEY: "sk-should-not-be-used" },
+        stdout: (m) => out.push(m),
+        stderr: () => undefined,
+        getDiff: vi.fn().mockResolvedValue([]),
+        llmReviewer: mockReviewer,
+      },
+    );
+
+    expect(code).toBe(0);
+    expect(mockReviewer.review).not.toHaveBeenCalled();
+    const report = JSON.parse(out.join("\n")) as AuditResult;
+    expect(report.llmReview).toEqual({
+      status: "skipped",
+      notice: "AI semantic review skipped: disabled via --no-llm.",
+    });
   });
 });

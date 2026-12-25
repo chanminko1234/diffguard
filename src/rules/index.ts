@@ -1,6 +1,7 @@
 import type { Finding } from "../types/findings.js";
 import { destructiveMigrationsSqlRule } from "./destructiveMigrationsSql.js";
 import { hardcodedSecretsRule } from "./hardcodedSecrets.js";
+import { applyInlineSuppressions } from "./suppress.js";
 import type { Rule, RuleContext } from "./types.js";
 import { unsafeExecutionAuthRule } from "./unsafeExecutionAuth.js";
 
@@ -10,6 +11,14 @@ export {
   calculateShannonEntropy,
   hardcodedSecretsRule,
 } from "./hardcodedSecrets.js";
+export {
+  applyInlineSuppressions,
+  collectSuppressions,
+  isFindingSuppressed,
+  parseIgnoreNextLineDirective,
+  type SuppressionMap,
+  type SuppressionResult,
+} from "./suppress.js";
 export { unsafeExecutionAuthRule } from "./unsafeExecutionAuth.js";
 
 export const BUILTIN_RULES: readonly Rule[] = [
@@ -31,5 +40,5 @@ export function runDeterministicRules(
     findings.push(...rule.run(context));
   }
 
-  return findings;
+  return applyInlineSuppressions(findings, context.files).findings;
 }

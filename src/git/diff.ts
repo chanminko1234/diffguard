@@ -390,28 +390,72 @@ export async function getParsedGitDiff(
   return parseUnifiedDiff(rawDiff);
 }
 
+export interface SkippedDiffFile {
+  file: ParsedDiffFile;
+  reason: string;
+}
+
 export interface FilteredDiff {
   files: ParsedDiffFile[];
   ignoredFiles: ParsedDiffFile[];
+  skippedFiles: SkippedDiffFile[];
+}
+
+export interface FilterParsedDiffOptions {
+  maxFileSizeBytes?: number;
+}
+
+export function calculateDiffFileBytes(file: ParsedDiffFile): number {
+  let bytes = 0;
+  for (const hunk of file.hunks) {
+    bytes += Buffer.byteLength(hunk.header, "utf8") + 1;
+    for (const line of hunk.lines) {
+      bytes += Buffer.byteLength(line.content, "utf8") + 2;
+    }
+  }
+  return bytes;
 }
 
 export function filterParsedDiff(
   files: readonly ParsedDiffFile[],
   ignorePatterns: readonly string[],
+  options: FilterParsedDiffOptions = {},
 ): FilteredDiff {
   const included: ParsedDiffFile[] = [];
   const ignored: ParsedDiffFile[] = [];
+  const skipped: SkippedDiffFile[] = [];
 
   for (const file of files) {
     if (shouldIgnoreFile(file.path, ignorePatterns)) {
       ignored.push(file);
-    } else {
-      included.push(file);
+      continue;
     }
+
+    if (file.isBinary) {
+      skipped.push({
+        file,
+        reason: "Binary file skipped",
+      });
+      continue;
+    }
+
+    if (options.maxFileSizeBytes !== undefined) {
+      const byteSize = calculateDiffFileBytes(file);
+      if (byteSize > options.maxFileSizeBytes) {
+        skipped.push({
+          file,
+          reason: `Diff size (${byteSize} bytes) exceeds maxFileSizeBytes (${options.maxFileSizeBytes} bytes)`,
+        });
+        continue;
+      }
+    }
+
+    included.push(file);
   }
 
   return {
     files: included,
     ignoredFiles: ignored,
+    skippedFiles: skipped,
   };
 }

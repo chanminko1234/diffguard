@@ -12,6 +12,49 @@ import {
 
 export type FetchLike = typeof fetch;
 
+export const DEFAULT_LLM_TIMEOUT_MS = 30_000;
+
+export function buildRequestSignal(
+  callerSignal?: AbortSignal,
+  timeoutMs: number = DEFAULT_LLM_TIMEOUT_MS,
+): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (callerSignal !== undefined) {
+    return AbortSignal.any([callerSignal, timeoutSignal]);
+  }
+  return timeoutSignal;
+}
+
+async function fetchWithTimeout(
+  fetchImpl: FetchLike,
+  url: string,
+  init: RequestInit,
+  providerLabel: string,
+  callerSignal?: AbortSignal,
+  timeoutMs: number = DEFAULT_LLM_TIMEOUT_MS,
+): Promise<Response> {
+  const signal = buildRequestSignal(callerSignal, timeoutMs);
+  try {
+    return await fetchImpl(url, { ...init, signal });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new LlmReviewError(
+        `${providerLabel} API request timed out after ${timeoutMs}ms.`,
+        { cause: error },
+      );
+    }
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new LlmReviewError(`${providerLabel} API request was aborted.`, {
+        cause: error,
+      });
+    }
+    throw new LlmReviewError(
+      `${providerLabel} API network error: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+}
+
 export const DEFAULT_MODELS: Record<LlmProvider, string> = {
   openai: "gpt-4o-mini",
   anthropic: "claude-3-5-sonnet-latest",
@@ -96,22 +139,29 @@ export class OpenAiCompatibleReviewer implements LlmReviewer {
     const { systemPrompt, userPrompt } = buildReviewPrompts(input);
     const url = `${this.baseUrl}/chat/completions`;
 
-    const response = await this.fetchImpl(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${this.apiKey}`,
+    const response = await fetchWithTimeout(
+      this.fetchImpl,
+      url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.model,
+          temperature: 0,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        model: this.model,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-    });
+      "OpenAI-compatible",
+      input.signal,
+      input.timeoutMs,
+    );
 
     if (!response.ok) {
       const detail = await readErrorBody(response);
@@ -162,21 +212,28 @@ export class AnthropicReviewer implements LlmReviewer {
     const { systemPrompt, userPrompt } = buildReviewPrompts(input);
     const url = `${this.baseUrl}/messages`;
 
-    const response = await this.fetchImpl(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": this.apiKey,
-        "anthropic-version": "2023-06-01",
+    const response = await fetchWithTimeout(
+      this.fetchImpl,
+      url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": this.apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify({
+          model: this.model,
+          max_tokens: 2048,
+          temperature: 0,
+          system: systemPrompt,
+          messages: [{ role: "user", content: userPrompt }],
+        }),
       },
-      body: JSON.stringify({
-        model: this.model,
-        max_tokens: 2048,
-        temperature: 0,
-        system: systemPrompt,
-        messages: [{ role: "user", content: userPrompt }],
-      }),
-    });
+      "Anthropic",
+      input.signal,
+      input.timeoutMs,
+    );
 
     if (!response.ok) {
       const detail = await readErrorBody(response);
@@ -228,28 +285,35 @@ export class GeminiReviewer implements LlmReviewer {
     const { systemPrompt, userPrompt } = buildReviewPrompts(input);
     const url = `${this.baseUrl}/models/${encodeURIComponent(this.model)}:generateContent`;
 
-    const response = await this.fetchImpl(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": this.apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }],
+    const response = await fetchWithTimeout(
+      this.fetchImpl,
+      url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": this.apiKey,
         },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: userPrompt }],
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemPrompt }],
           },
-        ],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: "application/json",
-        },
-      }),
-    });
+          contents: [
+            {
+              role: "user",
+              parts: [{ text: userPrompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: "application/json",
+          },
+        }),
+      },
+      "Gemini",
+      input.signal,
+      input.timeoutMs,
+    );
 
     if (!response.ok) {
       const detail = await readErrorBody(response);

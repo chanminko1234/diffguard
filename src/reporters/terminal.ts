@@ -75,6 +75,9 @@ export function formatTerminalReport(
   if (result.filesIgnored > 0) {
     scanParts.push(`${result.filesIgnored} ignored`);
   }
+  if (result.skippedFiles !== undefined && result.skippedFiles.length > 0) {
+    scanParts.push(`${result.skippedFiles.length} skipped`);
+  }
   lines.push(style.dim(scanParts.join(" | ")));
   lines.push("");
 
@@ -86,8 +89,12 @@ export function formatTerminalReport(
     for (const finding of sorted) {
       const badge = formatSeverityBadge(finding.severity, style);
       const location = formatLocation(finding);
+      const meta =
+        finding.ruleId !== undefined
+          ? `${finding.category}, ${finding.ruleId}, ${finding.source}`
+          : `${finding.category}, ${finding.source}`;
       lines.push(
-        `${badge} ${style.bold(finding.title)} ${style.dim(`(${finding.category}, ${finding.source})`)}`,
+        `${badge} ${style.bold(finding.title)} ${style.dim(`(${meta})`)}`,
       );
       lines.push(`  ${style.gray("Location:")}   ${location}`);
       lines.push(`  ${style.gray("Reason:")}     ${finding.reason}`);
@@ -106,6 +113,12 @@ export function formatTerminalReport(
     lines.push("");
   }
   lines.push(`Summary: ${statusLabel} — ${summaryCounts}${strictSuffix}`);
+
+  if (result.skippedFiles !== undefined && result.skippedFiles.length > 0) {
+    for (const skipped of result.skippedFiles) {
+      lines.push(style.dim(`Skipped ${skipped.path}: ${skipped.reason}`));
+    }
+  }
 
   if (result.llmReview !== undefined) {
     if (result.llmReview.status === "completed") {

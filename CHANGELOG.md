@@ -2,6 +2,16 @@
 
 All notable changes to `diffguard` will be documented in this file.
 
+## [0.2.0] - Unreleased
+
+### Added
+- **`diffguard init` subcommand**: Auto-detects Node/TS (`package.json`), Laravel/PHP (`composer.json`), Python (`pyproject.toml`/`requirements.txt`), and Go (`go.mod`) repositories and scaffolds `.diffguard.json` and a fork-safe `.github/workflows/diffguard.yml` (skipping existing files unless `--force` is passed).
+- **Rule-scoped, multi-language inline suppression**: Added `diffguard-ignore-next-line [ruleId]` support for `//`, `#`, and `--` comments, plus `ruleId` metadata on deterministic findings.
+- **GitHub Actions inline annotations (`--format github`)**: Emits escaped `::error`, `::warning`, and `::notice` workflow commands directly on PR diffs.
+- **`--no-llm` CLI flag**: Allows skipping AI semantic review for fast offline/pre-commit checks even when `DIFFGUARD_API_KEY` is configured.
+- **LLM request timeout**: Enforces a 30-second `AbortSignal.timeout` (combined with caller `AbortSignal` via `AbortSignal.any`) across OpenAI-compatible, Anthropic, and Gemini adapters.
+- **`maxFileSizeBytes` enforcement**: Skips binary and oversized diffs exceeding `maxFileSizeBytes` before scanning and reports clear skip reasons in output.
+
 ## [0.1.1] - 2026-12-14
 
 ### Changed

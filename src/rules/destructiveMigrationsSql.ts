@@ -113,6 +113,7 @@ export const destructiveMigrationsSqlRule: Rule = {
 
           if (DROP_TABLE_OR_SCHEMA_REGEX.test(line)) {
             findings.push({
+              ruleId: destructiveMigrationsSqlRule.id,
               severity: "high",
               category: "dangerous-logic",
               file: added.file,
@@ -129,6 +130,7 @@ export const destructiveMigrationsSqlRule: Rule = {
 
           if (DROP_COLUMN_REGEX.test(line)) {
             findings.push({
+              ruleId: destructiveMigrationsSqlRule.id,
               severity: "high",
               category: "dangerous-logic",
               file: added.file,
@@ -145,6 +147,7 @@ export const destructiveMigrationsSqlRule: Rule = {
 
           if (TRUNCATE_REGEX.test(line)) {
             findings.push({
+              ruleId: destructiveMigrationsSqlRule.id,
               severity: "high",
               category: "dangerous-logic",
               file: added.file,
@@ -165,6 +168,7 @@ export const destructiveMigrationsSqlRule: Rule = {
             const statement = collectStatementWindow(addedLines, i);
             if (!/\bWHERE\b/i.test(statement)) {
               findings.push({
+                ruleId: destructiveMigrationsSqlRule.id,
                 severity: "high",
                 category: "dangerous-logic",
                 file: added.file,
@@ -187,6 +191,7 @@ export const destructiveMigrationsSqlRule: Rule = {
             const statement = collectStatementWindow(addedLines, i);
             if (!/\bWHERE\b/i.test(statement)) {
               findings.push({
+                ruleId: destructiveMigrationsSqlRule.id,
                 severity: "high",
                 category: "dangerous-logic",
                 file: added.file,

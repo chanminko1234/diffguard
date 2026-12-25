@@ -18,6 +18,7 @@ export const FindingSourceSchema = z.enum(["deterministic", "llm"]);
 export type FindingSource = z.infer<typeof FindingSourceSchema>;
 
 export const FindingSchema = z.object({
+  ruleId: z.string().min(1).optional(),
   severity: SeveritySchema,
   category: FindingCategorySchema,
   file: z.string().min(1),
@@ -53,12 +54,18 @@ export interface LlmReviewMetadata {
   notice?: string;
 }
 
+export interface SkippedDiffFileInfo {
+  path: string;
+  reason: string;
+}
+
 export interface AuditResult {
   mode: DiffMode;
   baseRef?: string;
   configPath: string | null;
   filesScanned: number;
   filesIgnored: number;
+  skippedFiles?: SkippedDiffFileInfo[];
   addedLinesScanned: number;
   findings: Finding[];
   counts: FindingCounts;
