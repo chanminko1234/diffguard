@@ -2,7 +2,7 @@
 
 All notable changes to `diffguard` will be documented in this file.
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-26
 
 ### Added
 - **`diffguard init` subcommand**: Auto-detects Node/TS (`package.json`), Laravel/PHP (`composer.json`), Python (`pyproject.toml`/`requirements.txt`), and Go (`go.mod`) repositories and scaffolds `.diffguard.json` and a fork-safe `.github/workflows/diffguard.yml` (skipping existing files unless `--force` is passed).

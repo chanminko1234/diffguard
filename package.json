@@ -1,6 +1,6 @@
 {
   "name": "@chanminko/diffguard",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Pre-commit and PR security & logic guard CLI for AI-generated git diffs",
   "license": "MIT",
   "author": "Chan Min Ko",
