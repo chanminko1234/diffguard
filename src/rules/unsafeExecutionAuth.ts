@@ -67,6 +67,7 @@ export const unsafeExecutionAuthRule: Rule = {
 
           if (EVAL_CALL_REGEX.test(line)) {
             findings.push({
+              ruleId: unsafeExecutionAuthRule.id,
               severity: "high",
               category: "injection",
               file: added.file,
@@ -84,6 +85,7 @@ export const unsafeExecutionAuthRule: Rule = {
 
           if (NEW_FUNCTION_REGEX.test(line)) {
             findings.push({
+              ruleId: unsafeExecutionAuthRule.id,
               severity: "high",
               category: "injection",
               file: added.file,
@@ -101,6 +103,7 @@ export const unsafeExecutionAuthRule: Rule = {
 
           if (EXEC_INTERPOLATION_REGEX.test(line)) {
             findings.push({
+              ruleId: unsafeExecutionAuthRule.id,
               severity: "high",
               category: "injection",
               file: added.file,
@@ -118,6 +121,7 @@ export const unsafeExecutionAuthRule: Rule = {
 
           if (DISABLED_TLS_REGEX.test(line)) {
             findings.push({
+              ruleId: unsafeExecutionAuthRule.id,
               severity: "high",
               category: "security",
               file: added.file,
@@ -139,6 +143,7 @@ export const unsafeExecutionAuthRule: Rule = {
             BYPASS_RETURN_COMMENT_REGEX.test(line)
           ) {
             findings.push({
+              ruleId: unsafeExecutionAuthRule.id,
               severity: "high",
               category: "auth",
               file: added.file,
@@ -174,6 +179,7 @@ export const unsafeExecutionAuthRule: Rule = {
 
             if (allowLine !== undefined) {
               findings.push({
+                ruleId: unsafeExecutionAuthRule.id,
                 severity: "high",
                 category: "auth",
                 file: allowLine.file,

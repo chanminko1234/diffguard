@@ -22,8 +22,17 @@ Audit AI-generated git diffs and pull requests for security risks, leaked secret
 ### Install & Run
 
 ```bash
+# Scaffold .diffguard.json and GitHub Actions workflow automatically
+npx @chanminko/diffguard init
+
 # Run directly with npx (no global install needed)
 npx @chanminko/diffguard --staged
+
+# Fast local offline check (skip LLM even if DIFFGUARD_API_KEY is set)
+npx @chanminko/diffguard --staged --no-llm
+
+# Emit GitHub Actions inline PR annotations
+npx @chanminko/diffguard --base origin/main --format github
 
 # Or install globally / as a devDependency — exposes the `diffguard` binary
 npm install -D @chanminko/diffguard
@@ -80,15 +89,31 @@ AI Review: completed (openai/gpt-4o-mini)
 
 *(If `DIFFGUARD_API_KEY` is omitted, the footer prints `Note: AI semantic review skipped: DIFFGUARD_API_KEY is not set.` and deterministic checks still enforce exit codes.)*
 
-### CLI Options
+### CLI Options & Commands
 
-| Flag | Description | Default |
+| Command / Flag | Description | Default |
 | --- | --- | --- |
+| `init [--force]` | Auto-detect project stack (Node, Laravel/PHP, Python, Go) and generate `.diffguard.json` + `.github/workflows/diffguard.yml` (skips existing files unless `--force` is passed) | — |
 | `--staged` | Audit staged changes (`git diff --staged`) | Enabled when `--base` is omitted |
 | `--base <ref>` | Audit branch changes (`git diff <ref>...HEAD`) | — |
 | `--config <path>` | Path to `.diffguard.json` or `.diffguard.yml` | Auto-discovers in repo root |
-| `--format <terminal\|json>` | Output format | `terminal` |
+| `--format <terminal\|json\|github>` | Output format (`github` emits `::error`/`::warning`/`::notice` PR annotations) | `terminal` |
 | `--strict` | Exit `1` on medium or high findings (default: high only) | `false` |
+| `--no-llm` | Skip AI semantic review even when `DIFFGUARD_API_KEY` is set | `false` |
+
+### Inline Suppression
+
+To suppress a known safe line without ignoring the whole file, place a `diffguard-ignore-next-line` comment directly above it (`//`, `#`, or `--`). Pass a `ruleId` to suppress only that specific rule while keeping unrelated checks active:
+
+```ts
+// diffguard-ignore-next-line hardcoded-secrets
+const dummyFixtureKey = "AKIAIOSFODNN7EXAMPLE";
+```
+
+```sql
+-- diffguard-ignore-next-line destructive-migrations-sql
+DROP TABLE temp_import_staging;
+```
 
 ### Exit Codes
 
@@ -130,6 +155,8 @@ Copy [.diffguard.example.json](.diffguard.example.json) to `.diffguard.json` (or
 ```
 
 ### Environment Variables (Optional AI Review)
+
+LLM API requests enforce a 30-second timeout (`AbortSignal.timeout`) so stalled providers never hang local commits or CI jobs.
 
 | Variable | Description | Default |
 | --- | --- | --- |

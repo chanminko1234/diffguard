@@ -189,6 +189,35 @@ describe("parseUnifiedDiff", () => {
     expect(filtered.ignoredFiles.map((f) => f.path)).toEqual([
       "package-lock.json",
     ]);
+    expect(filtered.skippedFiles).toEqual([]);
+  });
+
+  it("enforces maxFileSizeBytes and skips binary files with clear reasons", () => {
+    const hugeLine = "x".repeat(500);
+    const rawDiff = [
+      "diff --git a/src/small.ts b/src/small.ts",
+      "--- a/src/small.ts",
+      "+++ b/src/small.ts",
+      "@@ -0,0 +1,1 @@",
+      "+export const ok = true;",
+      "diff --git a/src/huge.ts b/src/huge.ts",
+      "--- a/src/huge.ts",
+      "+++ b/src/huge.ts",
+      "@@ -0,0 +1,1 @@",
+      `+export const big = "${hugeLine}";`,
+      "diff --git a/assets/icon.png b/assets/icon.png",
+      "Binary files a/assets/icon.png and b/assets/icon.png differ",
+    ].join("\n");
+
+    const parsed = parseUnifiedDiff(rawDiff);
+    const filtered = filterParsedDiff(parsed, [], { maxFileSizeBytes: 200 });
+
+    expect(filtered.files.map((f) => f.path)).toEqual(["src/small.ts"]);
+    expect(filtered.skippedFiles).toHaveLength(2);
+    expect(filtered.skippedFiles[0]?.file.path).toBe("src/huge.ts");
+    expect(filtered.skippedFiles[0]?.reason).toContain("maxFileSizeBytes (200 bytes)");
+    expect(filtered.skippedFiles[1]?.file.path).toBe("assets/icon.png");
+    expect(filtered.skippedFiles[1]?.reason).toBe("Binary file skipped");
   });
 });
 

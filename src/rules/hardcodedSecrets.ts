@@ -178,6 +178,7 @@ export const hardcodedSecretsRule: Rule = {
           for (const pattern of KNOWN_SECRET_PATTERNS) {
             if (pattern.regex.test(line)) {
               findings.push({
+                ruleId: hardcodedSecretsRule.id,
                 severity: "high",
                 category: "secret",
                 file: added.file,
@@ -202,6 +203,7 @@ export const hardcodedSecretsRule: Rule = {
             const password = dbMatch[2] ?? "";
             if (!isLikelyPlaceholder(password)) {
               findings.push({
+                ruleId: hardcodedSecretsRule.id,
                 severity: "high",
                 category: "secret",
                 file: added.file,
@@ -227,6 +229,7 @@ export const hardcodedSecretsRule: Rule = {
               calculateShannonEntropy(token) >= 3.2
             ) {
               findings.push({
+                ruleId: hardcodedSecretsRule.id,
                 severity: "high",
                 category: "secret",
                 file: added.file,
@@ -254,6 +257,7 @@ export const hardcodedSecretsRule: Rule = {
               calculateShannonEntropy(rawValue) >= 3.5
             ) {
               findings.push({
+                ruleId: hardcodedSecretsRule.id,
                 severity: "high",
                 category: "secret",
                 file: added.file,

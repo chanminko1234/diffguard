@@ -3,7 +3,7 @@ import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
-export const OutputFormatSchema = z.enum(["terminal", "json"]);
+export const OutputFormatSchema = z.enum(["terminal", "json", "github"]);
 export type OutputFormat = z.infer<typeof OutputFormatSchema>;
 
 export const DEFAULT_IGNORE_PATTERNS: readonly string[] = [

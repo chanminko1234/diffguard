@@ -9,7 +9,9 @@ export {
 export { deduplicateFindings, isOverlappingFinding } from "./deduplicate.js";
 export {
   AnthropicReviewer,
+  buildRequestSignal,
   createLlmReviewer,
+  DEFAULT_LLM_TIMEOUT_MS,
   DEFAULT_MODELS,
   GeminiReviewer,
   OpenAiCompatibleReviewer,

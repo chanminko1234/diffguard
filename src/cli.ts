@@ -17,6 +17,7 @@ import {
   type GetGitDiffOptions,
   type ParsedDiffFile,
 } from "./git/diff.js";
+import { runInit } from "./init.js";
 import {
   createLlmReviewer,
   deduplicateFindings,
@@ -25,9 +26,11 @@ import {
   resolveLlmConfigFromEnv,
   type LlmReviewer,
 } from "./llm/index.js";
+import { formatGithubReport } from "./reporters/github.js";
 import { formatJsonReport } from "./reporters/json.js";
 import { formatTerminalReport } from "./reporters/terminal.js";
 import {
+  applyInlineSuppressions,
   BUILTIN_RULES,
   runDeterministicRules,
   type Rule,
@@ -50,6 +53,7 @@ export interface CliOptions {
   config?: string;
   format?: string;
   strict?: boolean;
+  llm?: boolean;
 }
 
 export interface AuditContext {
@@ -83,6 +87,7 @@ export interface RunAuditParams {
   configPath?: string;
   format?: OutputFormat;
   strict?: boolean;
+  noLlm?: boolean;
   getDiff?: (options: GetGitDiffOptions) => Promise<ParsedDiffFile[]>;
   rules?: readonly Rule[];
   llmReviewer?: LlmReviewer | null;
@@ -114,9 +119,10 @@ export async function runAudit(
 
   const fetchDiff = params.getDiff ?? getParsedGitDiff;
   const parsedFiles = await fetchDiff(diffOptions);
-  const { files, ignoredFiles } = filterParsedDiff(
+  const { files, ignoredFiles, skippedFiles } = filterParsedDiff(
     parsedFiles,
     loaded.config.ignore,
+    { maxFileSizeBytes: loaded.config.maxFileSizeBytes },
   );
 
   const addedLinesScanned = files.reduce(
@@ -136,57 +142,64 @@ export async function runAudit(
   const llmFindings: Finding[] = [];
   let llmReview: LlmReviewMetadata;
 
-  try {
-    let reviewer: LlmReviewer | null = null;
-    let skipReason: string | undefined;
-
-    if (params.llmReviewer !== undefined) {
-      reviewer = params.llmReviewer;
-      if (reviewer === null) {
-        skipReason = "AI semantic review skipped.";
-      }
-    } else {
-      const resolved = resolveLlmConfigFromEnv(params.env ?? process.env);
-      if (resolved.config !== null) {
-        reviewer = createLlmReviewer(resolved.config);
-      } else {
-        skipReason = resolved.skipReason;
-      }
-    }
-
-    if (reviewer === null) {
-      llmReview = {
-        status: "skipped",
-        ...(skipReason !== undefined ? { notice: skipReason } : {}),
-      };
-    } else if (getReviewableDiffFiles(files).length === 0) {
-      llmReview = {
-        status: "skipped",
-        provider: reviewer.provider,
-        model: reviewer.model,
-        notice:
-          "AI semantic review skipped: no added or modified diff hunks to review.",
-      };
-    } else {
-      const projectContext = await loadProjectContext(cwd, loaded.config);
-      const aiFindings = await reviewer.review({
-        files,
-        repoRoot: cwd,
-        config: loaded.config,
-        projectContext,
-      });
-      llmFindings.push(...aiFindings);
-      llmReview = {
-        status: "completed",
-        provider: reviewer.provider,
-        model: reviewer.model,
-      };
-    }
-  } catch (error) {
+  if (params.noLlm === true) {
     llmReview = {
-      status: "error",
-      notice: `AI semantic review failed: ${error instanceof Error ? error.message : String(error)}`,
+      status: "skipped",
+      notice: "AI semantic review skipped: disabled via --no-llm.",
     };
+  } else {
+    try {
+      let reviewer: LlmReviewer | null = null;
+      let skipReason: string | undefined;
+
+      if (params.llmReviewer !== undefined) {
+        reviewer = params.llmReviewer;
+        if (reviewer === null) {
+          skipReason = "AI semantic review skipped.";
+        }
+      } else {
+        const resolved = resolveLlmConfigFromEnv(params.env ?? process.env);
+        if (resolved.config !== null) {
+          reviewer = createLlmReviewer(resolved.config);
+        } else {
+          skipReason = resolved.skipReason;
+        }
+      }
+
+      if (reviewer === null) {
+        llmReview = {
+          status: "skipped",
+          ...(skipReason !== undefined ? { notice: skipReason } : {}),
+        };
+      } else if (getReviewableDiffFiles(files).length === 0) {
+        llmReview = {
+          status: "skipped",
+          provider: reviewer.provider,
+          model: reviewer.model,
+          notice:
+            "AI semantic review skipped: no added or modified diff hunks to review.",
+        };
+      } else {
+        const projectContext = await loadProjectContext(cwd, loaded.config);
+        const aiFindings = await reviewer.review({
+          files,
+          repoRoot: cwd,
+          config: loaded.config,
+          projectContext,
+        });
+        llmFindings.push(...aiFindings);
+        llmReview = {
+          status: "completed",
+          provider: reviewer.provider,
+          model: reviewer.model,
+        };
+      }
+    } catch (error) {
+      llmReview = {
+        status: "error",
+        notice: `AI semantic review failed: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
   }
 
   const analyzers = params.analyzers ?? [];
@@ -215,10 +228,19 @@ export async function runAudit(
     [...deterministicFindings, ...extraDeterministic],
     [...llmFindings, ...extraLlm],
   );
+  const unsuppressedFindings = applyInlineSuppressions(
+    mergedFindings,
+    files,
+  ).findings;
 
-  const sortedFindings = sortFindings(mergedFindings);
+  const sortedFindings = sortFindings(unsuppressedFindings);
   const counts = countFindings(sortedFindings);
   const failed = shouldFailAudit(sortedFindings, strict);
+
+  const skippedFilesInfo = skippedFiles.map((entry) => ({
+    path: entry.file.path,
+    reason: entry.reason,
+  }));
 
   const result: AuditResult = {
     mode,
@@ -226,6 +248,7 @@ export async function runAudit(
     configPath: loaded.configPath,
     filesScanned: files.length,
     filesIgnored: ignoredFiles.length,
+    ...(skippedFilesInfo.length > 0 ? { skippedFiles: skippedFilesInfo } : {}),
     addedLinesScanned,
     findings: sortedFindings,
     counts,
@@ -261,11 +284,15 @@ export function createProgram(): Command {
     )
     .option(
       "--format <format>",
-      "Output format: terminal or json.",
+      "Output format: terminal, json, or github.",
     )
     .option(
       "--strict",
       "Exit with code 1 on medium or high findings (default: high findings only).",
+    )
+    .option(
+      "--no-llm",
+      "Skip AI semantic review even if DIFFGUARD_API_KEY is set.",
     );
 
   return program;
@@ -279,6 +306,50 @@ export async function runCli(
   const stderr = deps.stderr ?? ((msg: string) => console.error(msg));
 
   const program = createProgram();
+  let initHandled = false;
+  let initExitCode = 0;
+
+  // Register a root action so Commander allows running `diffguard [options]`
+  // directly alongside the `init` subcommand.
+  program.action(() => undefined);
+
+  program
+    .command("init")
+    .description(
+      "Generate starter .diffguard.json and .github/workflows/diffguard.yml for this repository.",
+    )
+    .option(
+      "-f, --force",
+      "Overwrite existing .diffguard.json or workflow files.",
+    )
+    .action(async (initOpts: { force?: boolean }) => {
+      initHandled = true;
+      try {
+        const res = await runInit({
+          ...(deps.cwd !== undefined ? { cwd: deps.cwd } : {}),
+          ...(initOpts.force !== undefined ? { force: initOpts.force } : {}),
+        });
+        const stackText =
+          res.detectedStacks.length > 0
+            ? res.detectedStacks.join(", ")
+            : "generic";
+        const lines: string[] = [`diffguard init (detected: ${stackText})`];
+        for (const file of res.created) {
+          lines.push(`  created: ${file}`);
+        }
+        for (const file of res.skipped) {
+          lines.push(`  skipped (already exists): ${file}`);
+        }
+        stdout(lines.join("\n"));
+        initExitCode = 0;
+      } catch (error) {
+        stderr(
+          `Error: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        initExitCode = 2;
+      }
+    });
+
   program.exitOverride();
   program.configureOutput({
     writeOut: (str) => stdout(str.replace(/\n$/, "")),
@@ -286,12 +357,16 @@ export async function runCli(
   });
 
   try {
-    program.parse(argv);
+    await program.parseAsync(argv);
   } catch (error) {
     if (error instanceof CommanderError) {
       return error.exitCode;
     }
     throw error;
+  }
+
+  if (initHandled) {
+    return initExitCode;
   }
 
   const opts = program.opts<CliOptions>();
@@ -306,7 +381,7 @@ export async function runCli(
     const parsedFormat = OutputFormatSchema.safeParse(opts.format);
     if (!parsedFormat.success) {
       stderr(
-        `Error: Invalid --format "${opts.format}". Expected "terminal" or "json".`,
+        `Error: Invalid --format "${opts.format}". Expected "terminal", "json", or "github".`,
       );
       return 2;
     }
@@ -322,6 +397,7 @@ export async function runCli(
       ...(opts.config !== undefined ? { configPath: opts.config } : {}),
       ...(format !== undefined ? { format } : {}),
       ...(opts.strict !== undefined ? { strict: opts.strict } : {}),
+      ...(opts.llm === false ? { noLlm: true } : {}),
       ...(deps.getDiff !== undefined ? { getDiff: deps.getDiff } : {}),
       ...(deps.rules !== undefined ? { rules: deps.rules } : {}),
       ...(deps.llmReviewer !== undefined
@@ -333,9 +409,11 @@ export async function runCli(
     const output =
       resolvedFormat === "json"
         ? formatJsonReport(result)
-        : formatTerminalReport(result, {
-            ...(deps.color !== undefined ? { color: deps.color } : {}),
-          });
+        : resolvedFormat === "github"
+          ? formatGithubReport(result)
+          : formatTerminalReport(result, {
+              ...(deps.color !== undefined ? { color: deps.color } : {}),
+            });
 
     stdout(output);
     return result.exitCode;

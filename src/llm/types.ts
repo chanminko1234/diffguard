@@ -51,6 +51,8 @@ export interface LlmReviewInput {
   repoRoot: string;
   config: DiffguardConfig;
   projectContext?: readonly ProjectContextSnippet[];
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface LlmReviewer {
