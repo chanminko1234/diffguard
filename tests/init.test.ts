@@ -55,7 +55,7 @@ describe("diffguard init", () => {
       path.join(dir, ".github/workflows/diffguard.yml"),
       "utf8",
     );
-    expect(workflow).toContain("actions/checkout@v4");
+    expect(workflow).toContain("actions/checkout@v7");
     expect(workflow).toContain("fetch-depth: 0");
     expect(workflow).toContain("--format github");
     expect(workflow).toContain("--no-llm");
