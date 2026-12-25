@@ -72,7 +72,7 @@ $ npx @chanminko/diffguard --staged
 diffguard (staged diff)
 2 files scanned | 14 added lines | 1 ignored
 
-[HIGH] Hardcoded Stripe live key detected (secret, deterministic)
+[HIGH] Hardcoded Stripe live key detected (secret, hardcoded-secrets, deterministic)
   Location:   src/orders.ts:11
   Reason:     Live Stripe secret or restricted keys allow unauthorized charges, refunds, or customer data access.
   Suggestion: Roll the Stripe key immediately and read it from a secure environment variable.
@@ -115,6 +115,11 @@ const dummyFixtureKey = "AKIAIOSFODNN7EXAMPLE";
 DROP TABLE temp_import_staging;
 ```
 
+```python
+# diffguard-ignore-next-line
+fixture_token = "AKIAIOSFODNN7EXAMPLE"
+```
+
 ### Exit Codes
 
 - `0`: Audit passed (no high findings, or no medium/high findings in `--strict` mode).
@@ -123,7 +128,7 @@ DROP TABLE temp_import_staging;
 
 ## Configuration
 
-Copy [.diffguard.example.json](.diffguard.example.json) to `.diffguard.json` (or use `.diffguard.yml`):
+Copy [.diffguard.example.json](.diffguard.example.json) to `.diffguard.json` (or generate one with `npx @chanminko/diffguard init`). Binary files and diffs exceeding `maxFileSizeBytes` are automatically skipped with an explicit reason in the report.
 
 ```json
 {
@@ -167,7 +172,7 @@ LLM API requests enforce a 30-second timeout (`AbortSignal.timeout`) so stalled 
 
 ## GitHub Actions CI
 
-A ready-to-use pull request workflow is included at [.github/workflows/diffguard.yml](.github/workflows/diffguard.yml). It checks out full git history (`fetch-depth: 0`), runs `typecheck`, `test`, and `build`, and audits `origin/<base_ref>...HEAD`. Add `DIFFGUARD_API_KEY` (and optionally `DIFFGUARD_PROVIDER` / `DIFFGUARD_MODEL`) in repository secrets or variables to enable the optional AI review stage in CI.
+Run `npx @chanminko/diffguard init` to scaffold a fork-safe `.github/workflows/diffguard.yml` that checks out full git history (`fetch-depth: 0`), emits inline PR annotations via `--format github`, and automatically falls back to `--no-llm` on fork PRs where `DIFFGUARD_API_KEY` is unavailable. Add `DIFFGUARD_API_KEY` (and optionally `DIFFGUARD_PROVIDER` / `DIFFGUARD_MODEL`) in repository secrets or variables to enable the optional AI review stage in CI.
 
 ## JSON Output (`--format json`)
 
@@ -181,6 +186,7 @@ A ready-to-use pull request workflow is included at [.github/workflows/diffguard
   "addedLinesScanned": 14,
   "findings": [
     {
+      "ruleId": "hardcoded-secrets",
       "severity": "high",
       "category": "secret",
       "file": "src/orders.ts",
