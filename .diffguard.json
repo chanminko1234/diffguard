@@ -1,0 +1,29 @@
+{
+  "strict": false,
+  "format": "terminal",
+  "ignore": [
+    "**/node_modules/**",
+    "**/package-lock.json",
+    "**/pnpm-lock.yaml",
+    "**/yarn.lock",
+    "dist/**",
+    "coverage/**",
+    "**/*.min.js",
+    "**/*.snap",
+    "tests/**"
+  ],
+  "maxFileSizeBytes": 200000,
+  "customRules": [
+    "Never execute git or external binaries through a shell; always use execFile with validated arguments.",
+    "Always validate untrusted JSON and LLM outputs with strict Zod schemas."
+  ],
+  "rules": {
+    "secrets": true,
+    "security": true,
+    "dangerousLogic": true,
+    "hardcodedSecrets": true,
+    "destructiveMigrationsSql": true,
+    "unsafeExecutionAuth": true,
+    "ignoreTestFixtures": true
+  }
+}
