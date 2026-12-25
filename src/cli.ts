@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, CommanderError } from "commander";
+import packageJson from "../package.json" with { type: "json" };
 import {
   ConfigError,
   loadConfig,
@@ -41,7 +42,7 @@ import {
   type LlmReviewMetadata,
 } from "./types/findings.js";
 
-export const CLI_VERSION = "0.1.0";
+export const CLI_VERSION: string = packageJson.version;
 
 export interface CliOptions {
   staged?: boolean;

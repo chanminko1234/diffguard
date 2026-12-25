@@ -38,6 +38,15 @@ Deterministic rules run on parsed git diff hunks (`ParsedDiffFile[]`) before any
    - Clean diffs / false-positive guards (safe patterns, comments, or ignored files that should produce zero findings)
    - Config toggle behavior (disabling the rule via config)
 
+## AI Semantic Review Providers (`src/llm/`)
+
+Optional AI semantic review uses the provider-agnostic `LlmReviewer` interface in `src/llm/types.ts`. To add a new provider adapter:
+
+1. Add the provider name to `LlmProviderSchema` in `src/llm/types.ts`.
+2. Implement `LlmReviewer` in `src/llm/providers.ts` using `buildReviewPrompts()` and `parseLlmJsonResponse()` so all responses are strictly validated with `zod`.
+3. Register the provider in `DEFAULT_MODELS`, `createLlmReviewer()`, and `resolveLlmConfigFromEnv()`.
+4. Add unit tests with mocked `fetch` responses in `tests/llm.test.ts`.
+
 ## Pull Request Guidelines
 
 - Keep pull requests focused and commits clean and descriptive.

@@ -2,6 +2,14 @@
 
 All notable changes to `diffguard` will be documented in this file.
 
+## [0.1.1] - 2026-12-14
+
+### Changed
+- Scoped npm package name to `@chanminko/diffguard` with public publish config.
+- Fixed `bin.diffguard` path (`dist/cli.js`) so npm preserves the CLI executable metadata cleanly on publish.
+- Synced CLI `--version` output directly with `package.json`.
+- Updated `README.md` badges, `npx @chanminko/diffguard` examples, and `CONTRIBUTING.md`.
+
 ## [0.1.0] - 2026-12-14
 
 ### Highlights
